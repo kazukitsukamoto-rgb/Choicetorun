@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#00e676">
+    <meta name="description" content="Manual lap counting PWA with GPS proximity detection for races and training">
+    
+    <title>Choice to Run</title>
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icons/icon-192.png">
+    
+    <!-- Apple PWA Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Choice to Run">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    
+    <style>
+        :root{
+            --bg:#000;
+            --card:#0b0b0f;
+            --card-2:#0e0e14;
+            --text:#fff;
+            --muted:#a7a7b0;
+            --accent:#00e676; /* neon green */
+            --warn:#ffea00;
+        }
+
+        *{ box-sizing:border-box; }
+        html,body{ height:100%; margin:0; padding:0; }
+        body{
+            color:var(--text); background: var(--bg);
+            font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+            overflow-x: hidden;
+        }
+
+        /* Animated gradient backdrop */
+        .app-bg{
+            position: fixed; inset: 0; z-index: -1;
+            background: radial-gradient(1200px 1200px at 10% -20%, #1f1f35 0%, transparent 60%),
+                        radial-gradient(900px 900px at 120% 20%, #12122a 0%, transparent 70%),
+                        radial-gradient(700px 700px at 50% 120%, #101019 0%, transparent 60%),
+                        linear-gradient(135deg, #040406, #05050a);
+            filter: saturate(1.1) contrast(1.02);
+            animation: float-bg 18s ease-in-out infinite alternate;
+        }
+        @keyframes float-bg{
+            from{ transform: translate3d(0,0,0) scale(1); }
+            to{   transform: translate3d(0,-10px,0) scale(1.02); }
+        }
+
+        /* Layout utilities */
+        .container{
+            max-width: 960px; margin: 0 auto; 
+            padding: max(20px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+        }
+        .stack{ display:grid; gap: 16px; }
+        .row{ display:flex; gap: 12px; align-items:center; }
+        .center{ text-align:center; }
+        .right{ text-align:right; }
+        .hidden{ display: none !important; }
+
+        /* Glass card */
+        .card{
+            background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02));
+            border: 1px solid rgba(255,255,255,.06);
+            box-shadow: 0 10px 40px rgba(0,0,0,.45), inset 0 1px rgba(255,255,255,.05);
+            backdrop-filter: blur(8px);
+            border-radius: 18px;
+            padding: 20px;
+        }
+
+        /* Title + subtle text */
+        .h1{ font-size: clamp(28px, 4vw, 36px); font-weight: 900; margin: 0; letter-spacing: .2px; }
+        .h2{ font-size: clamp(20px, 3vw, 24px); font-weight: 800; margin: 0 0 6px; }
+        .meta{ color: var(--muted); font-size: 14px; }
+
+        /* Big counter */
+        .counter{
+            font-size: clamp(64px, 12vw, 120px);
+            font-weight: 1000;
+            letter-spacing: 2px;
+            line-height: 1;
+            text-shadow:
+                0 2px 16px rgba(0,230,118,.08),
+                0 0 1px rgba(255,255,255,.2);
+        }
+
+        /* Glowing primary button */
+        .button{
+            width: 100%;
+            border: 0; border-radius: 14px;
+            padding: 16px 20px;
+            font-weight: 900; font-size: 18px;
+            color: #000; background: var(--accent);
+            box-shadow:
+                0 10px 24px rgba(0,230,118,.25),
+                0 0 0 1px rgba(0,0,0,.35) inset;
+            transition: transform .06s ease, box-shadow .2s ease, opacity .2s ease;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+            text-align: center;
+        }
+        .button:active{ transform: translateY(1px); }
+        .button:disabled{
+            background: #2b2b33; color: #8a8a93;
+            box-shadow: none; opacity: .9;
+            cursor: not-allowed;
+        }
+
+        /* Secondary (ghost) button */
+        .button-secondary{
+            width: 100%;
+            border: 1px solid rgba(255,255,255,.15);
+            border-radius: 12px;
+            padding: 12px 14px;
+            background: rgba(255,255,255,.04);
+            color: #fff;
+            font-weight: 800;
+            font-size: 14px;
+            transition: background .15s ease, border-color .15s ease;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+            text-align: center;
+        }
+        .button-secondary:active{ transform: translateY(1px); }
+
+        /* Inputs */
+        .input, .select{
+            width: 100%; padding: 12px 14px;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,.09);
+            background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,.02));
+            color: var(--text);
+            outline: none;
+        }
+        .input::placeholder{ color: #8f8fa0; }
+
+        /* Info chips */
+        .chips{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+        .chip{
+            padding: 6px 10px; border-radius: 999px; font-size: 12px;
+            background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08);
+        }
+
+        /* Warning text */
+        .warn{ color: var(--warn); font-weight: 700; }
+
+        /* Footer helper */
+        .footer{
+            margin-top: 20px; font-size: 12px; color: var(--muted); text-align:center;
+        }
+
+        /* Page sections */
+        .page-section {
+            min-height: 100vh;
+            padding: 20px 0;
+        }
+
+        .page-section.active {
+            display: block;
+        }
+
+        .page-section:not(.active) {
+            display: none;
+        }
+
+        /* Header styling */
+        .header-card {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .app-icon {
+            width: 40px;
+            height: 40px;
+            opacity: 0.9;
+            border-radius: 8px;
+        }
+
+        /* Special layout for run page */
+        .run-card {
+            position: relative;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .end-race-btn {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            width: 140px;
+        }
+
+        .run-header {
+            justify-content: space-between;
+            margin-bottom: 8px;
+            padding-right: 156px;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-bg"></div>
+
+    <!-- Home Page -->
+    <section id="home-page" class="page-section active">
+        <div class="container">
+            <div class="stack">
+                <header class="card header-card">
+                    <div>
+                        <div class="h2">Choice to Run</div>
+                        <div class="meta">Manual laps • GPS proximity</div>
+                    </div>
+                    <div class="app-icon" style="background: var(--accent); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 900; color: #000;">CR</div>
+                </header>
+
+                <section class="card center" style="padding: 28px;">
+                    <h1 class="h1">Ready to race?</h1>
+                    <p class="meta" style="margin-top: 8px;">
+                        Register your name, course and category, then count laps at the start line.
+                    </p>
+                    <div class="chips" style="margin-top: 14px;">
+                        <span class="chip">Super Fun Run</span>
+                        <span class="chip">Super Serious Run</span>
+                        <span class="chip">Individual</span>
+                        <span class="chip">Team</span>
+                    </div>
+                    <div style="max-width: 420px; margin: 22px auto 0;">
+                        <button class="button" onclick="showPage('setup-page')">Get Started →</button>
+                    </div>
+                </section>
+
+                <div class="footer">Install to Home Screen for best experience • PWA enabled</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Setup Page -->
+    <section id="setup-page" class="page-section">
+        <div class="container">
+            <div class="stack">
+                <header class="card header-card">
+                    <div>
+                        <div class="h2">Registration</div>
+                        <div class="meta">Manual laps • GPS proximity</div>
+                    </div>
+                    <div class="app-icon" style="background: var(--accent); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 900; color: #000;">CR</div>
+                </header>
+
+                <form class="card" style="max-width: 680px; margin: 0 auto;" onsubmit="handleSetup(event)">
+                    <div class="stack">
+                        <div>
+                            <label class="meta">First name</label>
+                            <input id="runner-name" class="input" placeholder="Your name" required>
+                        </div>
+                        <div class="row">
+                            <div style="flex: 1;">
+                                <label class="meta">Course</label>
+                                <select id="course-select" class="select">
+                                    <option>Super Fun Run</option>
+                                    <option>Super Serious Run</option>
+                                </select>
+                            </div>
+                            <div style="flex: 1;">
+                                <label class="meta">Category</label>
+                                <select id="category-select" class="select">
+                                    <option>Individual</option>
+                                    <option>Team</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div style="max-width: 420px;">
+                            <button class="button" type="submit">Continue →</button>
+                        </div>
+                    </div>
+                </form>
+
+                <div class="footer">Install to Home Screen for best experience • PWA enabled</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Run Page -->
+    <section id="run-page" class="page-section">
+        <div class="container">
+            <div class="stack">
+                <header class="card header-card">
+                    <div>
+                        <div class="h2">Run</div>
+                        <div class="meta">Manual laps • GPS proximity</div>
+                    </div>
+                    <div class="app-icon" style="background: var(--accent); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 900; color: #000;">CR</div>
+                </header>
+
+                <section class="card run-card">
+                    <div class="end-race-btn">
+                        <button class="button-secondary" onclick="endRace()">End Race</button>
+                    </div>
+
+                    <div class="row run-header">
+                        <div class="meta" id="course-category"></div>
+                        <div class="meta" id="runner-display"></div>
+                    </div>
+
+                    <div class="center" style="margin-top: 8px;">
+                        <div class="counter" id="lap-counter">0</div>
+                        <div class="meta" style="margin-top: 8px;" id="gps-info">
+                            Waiting for GPS...
+                        </div>
+                    </div>
+
+                    <div style="max-width: 520px; margin: 20px auto 0;">
+                        <button id="count-lap-btn" class="button" onclick="countLap()" disabled>
+                            Not ready to count
+                        </button>
+                        <div id="status-reason" class="meta center" style="margin-top: 8px;">
+                            Waiting for GPS...
+                        </div>
+
+                        <div id="enable-location-section" class="center hidden" style="margin-top: 10px;">
+                            <button class="button-secondary" onclick="enableLocation()">
+                                Enable Location
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <div class="footer">Install to Home Screen for best experience • PWA enabled</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Results Page -->
+    <section id="results-page" class="page-section">
+        <div class="container">
+            <div class="stack">
+                <header class="card header-card">
+                    <div>
+                        <div class="h2">Results</div>
+                        <div class="meta">Manual laps • GPS proximity</div>
+                    </div>
+                    <div class="app-icon" style="background: var(--accent); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 900; color: #000;">CR</div>
+                </header>
+
+                <section class="card" style="max-width: 720px; margin: 0 auto;">
+                    <h2 class="h2" style="margin-bottom: 10px;">Great job! 🥳</h2>
+                    <div class="meta">Here are your results:</div>
+
+                    <div id="results-grid" style="margin-top: 16px; display: grid; gap: 10px; grid-template-columns: 120px 1fr;">
+                        <!-- Results will be populated by JavaScript -->
+                    </div>
+
+                    <div style="display: flex; gap: 12px; margin-top: 20px; max-width: 520px;">
+                        <button class="button" style="flex: 1; text-align: center;" onclick="showPage('run-page')">Back to Run</button>
+                        <button class="button-secondary" style="flex: 1; text-align: center;" onclick="resetRunner()">New Runner</button>
+                    </div>
+                </section>
+
+                <div class="footer">Install to Home Screen for best experience • PWA enabled</div>
+            </div>
+        </div>
+    </section>
+
+    <script>
+        // GPS and Lap Counting Logic
+        const START = { lat: 1.307680555, lng: 103.79795833 };
+        const ENTER_RADIUS_M = 12, EXIT_RADIUS_M = 20, ACCURACY_MAX_M = 25;
+        const MIN_LAP_INTERVAL_MS = 1 * 60 * 1000, MIN_AWAY_DISTANCE_M = 100, DOUBLE_TAP_LOCK_MS = 8000;
+
+        // Global state
+        let geoWatchId = null;
+        let inside = false;
+        let farSinceLap = Infinity;
+        let lastLapAt = 0;
+        let doubleTapUntil = 0;
+        let gpsDenied = false;
+        let hasFix = false;
+        let distance = null;
+        let accuracy = null;
+
+        // Utility functions
+        function haversineMeters(a, b) {
+            const R = 6371000;
+            const toRad = (d) => d * Math.PI / 180;
+            const dLat = toRad(b.lat - a.lat), dLng = toRad(b.lng - a.lng);
+            const lat1 = toRad(a.lat), lat2 = toRad(b.lat);
+            const h = Math.sin(dLat/2)**2 + Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLng/2)**2;
+            return 2 * R * Math.asin(Math.sqrt(h));
+        }
+
+        function getStorage(key) {
+            return localStorage.getItem(key);
+        }
+
+        function setStorage(key, value) {
+            localStorage.setItem(key, value);
+        }
+
+        function removeStorage(key) {
+            localStorage.removeItem(key);
+        }
+
+        // Navigation
+        function showPage(pageId) {
+            document.querySelectorAll('.page-section').forEach(page => {
+                page.classList.remove('active');
+            });
+            document.getElementById(pageId).classList.add('active');
+
+            if (pageId === 'run-page') {
+                initRunPage();
+            } else if (pageId === 'results-page') {
+                initResultsPage();
+            }
+        }
+
+        // Setup handling
+        function handleSetup(event) {
+            event.preventDefault();
+            
+            const name = document.getElementById('runner-name').value.trim();
+            const course = document.getElementById('course-select').value;
+            const category = document.getElementById('category-select').value;
+
+            if (!name) return;
+
+            setStorage('ctr:name', name);
+            setStorage('ctr:course', course);
+            setStorage('ctr:category', category);
+            setStorage('ctr:registered', '1');
+            setStorage('ctr:laps', '0');
+            removeStorage('ctr:lastLapAt');
+
+            showPage('run-page');
+        }
+
+        // Run page initialization
+        function initRunPage() {
+            const name = getStorage('ctr:name') || '';
+            const course = getStorage('ctr:course') || '';
+            const category = getStorage('ctr:category') || '';
+            const laps = parseInt(getStorage('ctr:laps') || '0', 10) || 0;
+
+            document.getElementById('runner-display').textContent = name;
+            document.getElementById('course-category').textContent = `${course} • ${category}`;
+            document.getElementById('lap-counter').textContent = laps;
+
+            const last = getStorage('ctr:lastLapAt');
+            lastLapAt = last ? Date.parse(last) : 0;
+
+            startGPS();
+        }
+
+        // GPS functionality
+        function startGPS() {
+            if (!navigator.geolocation) {
+                gpsDenied = true;
+                updateUI();
+                return;
+            }
+
+            geoWatchId = navigator.geolocation.watchPosition(
+                (position) => {
+                    hasFix = true;
+                    const cur = {
+                        lat: position.coords.latitude,
+                        lng: position.coords.longitude,
+                        acc: position.coords.accuracy ?? null
+                    };
+
+                    distance = haversineMeters(cur, START);
+                    accuracy = cur.acc;
+
+                    const wasInside = inside;
+                    const nowInside = wasInside ? (distance <= EXIT_RADIUS_M) : (distance <= ENTER_RADIUS_M);
+                    inside = nowInside;
+
+                    if (distance > farSinceLap) farSinceLap = distance;
+
+                    updateUI();
+                },
+                (error) => {
+                    gpsDenied = true;
+                    updateUI();
+                },
+                { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+            );
+        }
+
+        function stopGPS() {
+            if (geoWatchId !== null) {
+                navigator.geolocation.clearWatch(geoWatchId);
+                geoWatchId = null;
+            }
+        }
+
+        function enableLocation() {
+            if (!navigator.geolocation) return;
+            navigator.geolocation.getCurrentPosition(
+                () => {}, () => {}, 
+                { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+            );
+        }
+
+        function updateUI() {
+            const now = Date.now();
+            const timeOk = (now - lastLapAt) >= MIN_LAP_INTERVAL_MS;
+            const awayOk = farSinceLap >= MIN_AWAY_DISTANCE_M;
+            const accOk = (accuracy == null) ? true : accuracy <= ACCURACY_MAX_M;
+            const notLocked = now >= doubleTapUntil;
+
+            const spatialOk = gpsDenied ? true : (inside && accOk);
+            const eligible = spatialOk && timeOk && awayOk && notLocked;
+
+            const countBtn = document.getElementById('count-lap-btn');
+            const reasonDiv = document.getElementById('status-reason');
+            const gpsInfo = document.getElementById('gps-info');
+            const enableSection = document.getElementById('enable-location-section');
+
+            // Update GPS info
+            let gpsText = '';
+            if (distance !== null) {
+                gpsText += `~${Math.round(distance)} m from start`;
+            }
+            if (accuracy !== null) {
+                gpsText += ` • acc ≈ ${Math.round(accuracy)} m`;
+            }
+            if (!gpsText) {
+                gpsText = 'Waiting for GPS...';
+            }
+            gpsInfo.textContent = gpsText;
+
+            // Update button state
+            countBtn.disabled = !eligible;
+            countBtn.textContent = eligible ? 'Count Lap — Ready' : 'Not ready to count';
+
+            // Update reason
+            let reason = '';
+            if (gpsDenied) {
+                reason = 'Manual mode (location off)';
+            } else if (!inside) {
+                reason = 'Go to start point';
+            } else if (!accOk) {
+                reason = `Waiting for accurate GPS (<${ACCURACY_MAX_M}m)`;
+            } else if (!timeOk) {
+                reason = 'Wait 1 minute';
+            } else if (!awayOk) {
+                reason = `Run away ≥ ${MIN_AWAY_DISTANCE_M}m and return`;
+            } else if (!notLocked) {
+                reason = 'Please wait a moment…';
+            }
+
+            const sublabel = gpsDenied
+                ? reason || 'Manual mode (location off)'
+                : (reason || (!hasFix ? 'Waiting for GPS…' : ''));
+
+            reasonDiv.textContent = sublabel;
+            reasonDiv.style.display = sublabel ? 'block' : 'none';
+
+            // Show enable location button if needed
+            if (!gpsDenied && !hasFix) {
+                enableSection.classList.remove('hidden');
+            } else {
+                enableSection.classList.add('hidden');
+            }
+        }
+
+        // Lap counting
+        function countLap() {
+            const now = Date.now();
+            
+            // Safety re-check
+            if ((now - lastLapAt) < MIN_LAP_INTERVAL_MS) return;
+            if (now < doubleTapUntil) return;
+
+            const currentLaps = parseInt(getStorage('ctr:laps') || '0', 10) || 0;
+            const newLaps = currentLaps + 1;
+
+            setStorage('ctr:laps', String(newLaps));
+            setStorage('ctr:lastLapAt', new Date().toISOString());
+            
+            lastLapAt = now;
+            farSinceLap = 0;
+            doubleTapUntil = now + DOUBLE_TAP_LOCK_MS;
+
+            document.getElementById('lap-counter').textContent = newLaps;
+
+            // Vibrate if supported
+            if (navigator.vibrate) {
+                navigator.vibrate(200);
+            }
+
+            updateUI();
+        }
+
+        // End race
+        function endRace() {
+            stopGPS();
+            setStorage('ctr:endedAt', new Date().toISOString());
+            showPage('results-page');
+        }
+
+        // Results page
+        function initResultsPage() {
+            const name = getStorage('ctr:name') || '';
+            const course = getStorage('ctr:course') || '';
+            const category = getStorage('ctr:category') || '';
+            const laps = parseInt(getStorage('ctr:laps') || '0', 10) || 0;
+            const lastLapAt = getStorage('ctr:lastLapAt') || '';
+            const endedAt = getStorage('ctr:endedAt') || '';
+
+            const resultsGrid = document.getElementById('results-grid');
+            resultsGrid.innerHTML = `
+                <div class="meta">Name</div><div>${name}</div>
+                <div class="meta">Course</div><div>${course}</div>
+                <div class="meta">Category</div><div>${category}</div>
+                <div class="meta">Total Laps</div><div style="font-weight: 900; font-size: 24px;">${laps}</div>
+                ${lastLapAt ? `<div class="meta">Last Lap</div><div>${new Date(lastLapAt).toLocaleString()}</div>` : ''}
+                ${endedAt ? `<div class="meta">Ended</div><div>${new Date(endedAt).toLocaleString()}</div>` : ''}
+            `;
+        }
+
+        // Reset runner
+        function resetRunner() {
+            removeStorage('ctr:name');
+            removeStorage('ctr:course');
+            removeStorage('ctr:category');
+            removeStorage('ctr:registered');
+            removeStorage('ctr:laps');
+            removeStorage('ctr:lastLapAt');
+            removeStorage('ctr:endedAt');
+            
+            showPage('setup-page');
+        }
+
+        // PWA Service Worker Registration
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js')
+                    .then(registration => {
+                        console.log('SW registered: ', registration);
+                    })
+                    .catch(registrationError => {
+                        console.log('SW registration failed: ', registrationError);
+                    });
+            });
+        }
+
+        // Initialize UI updates on run page
+        document.addEventListener('DOMContentLoaded', () => {
+            // Check if user is already registered
+            if (getStorage('ctr:registered')) {
+                showPage('run-page');
+            }
+        });
+    </script>
+</body>
+</html>

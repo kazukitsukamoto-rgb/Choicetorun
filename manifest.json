@@ -1,0 +1,33 @@
+{
+  "name": "Choice to Run",
+  "short_name": "ChoiceRun",
+  "description": "Manual lap counting PWA with GPS proximity detection for races and training",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#000000",
+  "theme_color": "#00e676",
+  "categories": ["sports", "fitness", "utilities"],
+  "lang": "en",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable any"
+    },
+    {
+      "src": "icons/icon-512.png", 
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable any"
+    },
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192", 
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
